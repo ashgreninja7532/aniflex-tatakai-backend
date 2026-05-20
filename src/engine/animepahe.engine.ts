@@ -80,7 +80,7 @@ async search(query: string) {
                 score: item.score,
                 poster: item.poster.startsWith("http") ? item.poster : `https://i.animepahe.si/posters/${item.poster}`,
                 session: item.session,
-                anilistId: anilistId
+                anilistId: anilistId,
             }));
         } catch { return []; }
     }
