@@ -69,22 +69,45 @@ async search(query: string) {
         try {
             const res = await fetch(`${BASE_URL}/api?m=search&l=8&q=${encodeURIComponent(query)}`, { headers: this.headers });
             const json: any = await res.json();
-            return (json?.data || []).map((item: any) => ({
-                id: item.session,
-                title: item.title,
-                type: item.type,
-                episodes: item.episodes,
-                status: item.status,
-                year: item.year,
-                season: item.season, // 🛠️ GRAB SEASON FROM ANIMEPAHE API
-                score: item.score,
-                poster: item.poster.startsWith("http") ? item.poster : `https://i.animepahe.si/posters/${item.poster}`,
-                session: item.session,
-                anilistId: anilistId,
+            const results = json?.data || [];
+
+            // Concurrently fetch the specific HTML pages for all search results to grab their AniList IDs
+            const detailedResults = await Promise.all(results.map(async (item: any) => {
+                let anilistId = null;
+                try {
+                    const pageRes = await fetch(`${BASE_URL}/anime/${item.session}`, { headers: this.headers });
+                    const html = await pageRes.text();
+                    const $ = cheerio.load(html);
+                    
+                    $(".external-links a").each((_, el) => {
+                        const href = $(el).attr("href");
+                        if (href && href.includes("anilist.co/anime/")) {
+                            anilistId = Number(href.match(/anime\/(\d+)/)?.[1]);
+                        }
+                    });
+                } catch (e) {
+                    // Silently fail for an individual item if it blocks, returning null for the ID
+                }
+
+                return {
+                    id: item.session,
+                    title: item.title,
+                    type: item.type,
+                    episodes: item.episodes,
+                    status: item.status,
+                    year: item.year,
+                    season: item.season,
+                    score: item.score,
+                    poster: item.poster.startsWith("http") ? item.poster : `https://i.animepahe.si/posters/${item.poster}`,
+                    session: item.session,
+                    anilistId: anilistId // 🛠️ The AniList ID is now included in every search result!
+                };
             }));
+
+            return detailedResults;
         } catch { return []; }
     }
-
+    
     async getLatest() {
         try {
             const res = await fetch(`${BASE_URL}/api?m=airing&page=1`, { headers: this.headers });
