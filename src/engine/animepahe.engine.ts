@@ -166,14 +166,14 @@ async search(query: string) {
     }
 
 
-    async getEpisodes(id: string) {
+   async getEpisodes(id: string) {
         try {
             const firstPageRes = await fetch(`${BASE_URL}/api?m=release&id=${id}&sort=episode_dsc&page=1`, { headers: this.headers });
             const firstPage: any = await firstPageRes.json();
             if (!firstPage?.data) return [];
-            
+
             let allData = [...firstPage.data];
-            
+
             if (firstPage.last_page > 1) {
                 const pages = Array.from({ length: firstPage.last_page - 1 }, (_, i) => i + 2);
                 const remaining = await Promise.all(pages.map(p => fetch(`${BASE_URL}/api?m=release&id=${id}&sort=episode_dsc&page=${p}`, { headers: this.headers }).then(r => r.json())));
@@ -181,15 +181,24 @@ async search(query: string) {
                     if (pageData?.data) allData = allData.concat(pageData.data);
                 }
             }
-            return allData.map((ep: any) => ({
-                title: ep.title || `Episode ${ep.episode}`, episode: ep.episode,
-                released: new Date(ep.created_at).toISOString(),
-                snapshot: ep.snapshot.startsWith("http") ? ep.snapshot : `https://i.animepahe.si/screenshots/${ep.snapshot}`,
-                duration: ep.duration, filler: ep.filler === 1, session: ep.session,
-            })).sort((a, b) => a.episode - b.episode);
+
+            return allData.map((ep: any) => {
+                // 🛠️ Ensure title is properly grabbed, or fallback to "Episode X"
+                const episodeTitle = (ep.title && ep.title.trim() !== "") ? ep.title.trim() : `Episode ${ep.episode}`;
+                
+                return {
+                    episodeId: ep.session, // Mapped for Flutter
+                    number: ep.episode,    // Mapped for Flutter
+                    title: episodeTitle,   // Explicit episode title
+                    isFiller: ep.filler === 1,
+                    snapshot: ep.snapshot.startsWith("http") ? ep.snapshot : `https://i.animepahe.si/screenshots/${ep.snapshot}`,
+                    duration: ep.duration,
+                    released: new Date(ep.created_at).toISOString(),
+                };
+            }).sort((a, b) => a.number - b.number);
         } catch { return []; }
     }
-
+    
     // 🚀 CLIENT-SIDE DELEGATION (Provides the URL for your Flutter WebView)
     async getSources(animeId: string, episodeSession: string) {
         const sources = [];
