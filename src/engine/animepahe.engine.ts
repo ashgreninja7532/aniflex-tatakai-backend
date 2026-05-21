@@ -200,7 +200,7 @@ async search(query: string) {
     }
     
     // 🚀 CLIENT-SIDE DELEGATION (Provides the URL for your Flutter WebView)
-    async getSources(animeId: string, episodeSession: string) {
+  async getSources(animeId: string, episodeSession: string) {
         const sources = [];
         try {
             const res = await fetch(`${BASE_URL}/play/${animeId}/${episodeSession}`, { headers: this.headers });
@@ -208,18 +208,27 @@ async search(query: string) {
             const $ = cheerio.load(html);
             
             const buttons = $("div#resolutionMenu > button").toArray();
+            const downloadLinks = $("div#pickDownload > a").toArray(); 
 
             for (let i = 0; i < buttons.length; i++) {
                 const btn = $(buttons[i]);
+                const dlLink = $(downloadLinks[i]); 
+
                 const audio = btn.attr("data-audio") ?? "unknown";
                 const kwikLink = btn.attr("data-src") ?? "";
                 const quality = btn.attr("data-resolution") ?? "unknown";
+
+                // 🛠️ REGEX FIX: Now matches both "1,000MB" and "1.7GB"
+                const dlText = dlLink.text();
+                const sizeMatch = dlText.match(/\(([^)]+(?:MB|GB))\)/i);
+                const sizeStr = sizeMatch ? sizeMatch[1].trim() : "Unknown";
 
                 if (kwikLink) {
                     sources.push({
                         quality,
                         audio,
-                        url: kwikLink, // We return the Kwik Embed URL directly
+                        sizeMB: sizeStr, // Pushed as exactly what the site says (e.g. "1.7GB")
+                        url: kwikLink,
                         isM3U8: false,
                     });
                 }
