@@ -110,6 +110,29 @@ const fetchAnilist = async (query: string, variables: any = {}) => {
   return response.json();
 };
 
+// Helper to fetch malId with Primary (Kryzox) and Secondary (MALSync) fallbacks
+const fetchMalId = async (anilistId: number) => {
+  try {
+    // 1. Primary API: Kryzox
+    const kryzoxRes = await fetch(`https://api.kryzox.xyz/anime/mapping/ani/${anilistId}`);
+    if (kryzoxRes.ok) {
+      const kryzoxData = await kryzoxRes.json();
+      if (kryzoxData && kryzoxData.malId) return Number(kryzoxData.malId);
+    }
+  } catch (e) {} // Silently fallback
+
+  try {
+    // 2. Secondary API: MALSync
+    const malsyncRes = await fetch(`https://api.malsync.moe/mal/anime/anilist:${anilistId}`);
+    if (malsyncRes.ok) {
+      const malsyncData = await malsyncRes.json();
+      if (malsyncData && malsyncData.malId) return Number(malsyncData.malId);
+    }
+  } catch (e) {}
+
+  return null; // Return null if both fail
+};
+
 // ==========================================
 // ROUTES
 // ==========================================
@@ -167,9 +190,10 @@ anilistRouter.get('/info/:id', async (c) => {
       status: edge.node.status,
       coverImage: edge.node.coverImage?.extraLarge // High quality
     })) || [];
-
+    const malId = await fetchMalId(media.id);
     return c.json({
       id: media.id,
+      malId: malId, 
       title: media.title,
       coverImage: media.coverImage,
       bannerImage: media.bannerImage,
