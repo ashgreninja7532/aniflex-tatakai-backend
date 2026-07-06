@@ -330,4 +330,118 @@ anilistRouter.get('/schedule', async (c) => {
   }
 });
 
+// 9. NEW: Unified Episode Sources Endpoint (Backend fetches all options)
+anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
+    const anilistId = parseInt(c.req.param('anilistId'));
+    const episodeNum = parseInt(c.req.param('episodeNum'));
+    const malId = parseInt(c.req.query('malId') || '0'); // Optional, for AniSkip later
+
+    if (isNaN(anilistId) || isNaN(episodeNum)) {
+        return c.json({ error: "Invalid anilistId or episodeNum" }, 400);
+    }
+
+    const responseData: any = {
+        hardsub1: { available: false },
+        softsub: { available: false },
+        dub: { available: false },
+        hardsub2: { available: false },
+        malId: malId, // Pass malId back to Flutter
+    };
+
+    // Concurrently fetch from all providers
+    await Promise.all([
+        // ------------------------------------
+        // 1. HARD SUB (JustAnime Miruro)
+        // Requires: Origin: https://justanime.to, Referer: https://justanime.to/
+        // Playback Headers: Origin: https://kwik.cx, Referer: https://kwik.cx/
+        // ------------------------------------
+        (async () => {
+            try {
+                const res = await fetch(
+                    `https://core.justanime.to/api/watch/${anilistId}/episode/${episodeNum}/miruro`,
+                    { headers: { 'Origin': 'https://justanime.to', 'Referer': 'https://justanime.to/' } }
+                );
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.sub?.sources?.length > 0) {
+                        responseData.hardsub1 = {
+                            available: true,
+                            qualities: data.sub.sources.map((s: any) => ({ quality: s.quality, url: s.url })),
+                            headers: { 'Origin': 'https://kwik.cx', 'Referer': 'https://kwik.cx/' }
+                        };
+                    }
+                }
+            } catch (e) { console.error(`Hardsub1 fetch failed: ${e}`); }
+        })(),
+
+        // ------------------------------------
+        // 2. SOFT SUB (Just4Anime Jin)
+        // Requires: No special headers for fetching
+        // Playback Headers: Origin: https://megaplay.buzz, Referer: https://megaplay.buzz/
+        // ------------------------------------
+        (async () => {
+            try {
+                const res = await fetch(`https://api.just4anime.online/api/v1/meta/sources/${anilistId}?provider=jin&num=${episodeNum}&type=sub`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.data?.sources?.length > 0) {
+                        responseData.softsub = {
+                            available: true,
+                            m3u8Url: data.data.sources[0].url,
+                            subtitleUrl: data.data.subtitles?.length > 0 ? data.data.subtitles[0].url : null,
+                            headers: { 'Origin': 'https://megaplay.buzz', 'Referer': 'https://megaplay.buzz/' }
+                        };
+                    }
+                }
+            } catch (e) { console.error(`Softsub fetch failed: ${e}`); }
+        })(),
+
+        // ------------------------------------
+        // 3. DUB (Just4Anime Jin)
+        // Requires: No special headers for fetching
+        // Playback Headers: Origin: https://megaplay.buzz, Referer: https://megaplay.buzz/
+        // ------------------------------------
+        (async () => {
+            try {
+                const res = await fetch(`https://api.just4anime.online/api/v1/meta/sources/${anilistId}?provider=jin&num=${episodeNum}&type=dub`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.data?.sources?.length > 0) {
+                        responseData.dub = {
+                            available: true,
+                            m3u8Url: data.data.sources[0].url,
+                            subtitleUrl: data.data.subtitles?.length > 0 ? data.data.subtitles[0].url : null,
+                            headers: { 'Origin': 'https://megaplay.buzz', 'Referer': 'https://megaplay.buzz/' }
+                        };
+                    }
+                }
+            } catch (e) { console.error(`Dub fetch failed: ${e}`); }
+        })(),
+
+        // ------------------------------------
+        // 4. HARD SUB 2 (Just4Anime Sen)
+        // Requires: No special headers for fetching
+        // Playback Headers: Origin: https://megaplay.buzz, Referer: https://megaplay.buzz/
+        // ------------------------------------
+        (async () => {
+            try {
+                const res = await fetch(`https://api.just4anime.online/api/v1/meta/sources/${anilistId}?provider=sen&num=${episodeNum}&type=sub`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.data?.sources?.length > 0) {
+                        responseData.hardsub2 = {
+                            available: true,
+                            m3u8Url: data.data.sources[0].url,
+                            // No subtitles for hardsub
+                            headers: { 'Origin': 'https://megaplay.buzz', 'Referer': 'https://megaplay.buzz/' }
+                        };
+                    }
+                }
+            } catch (e) { console.error(`Hardsub2 fetch failed: ${e}`); }
+        })(),
+    ]);
+
+    return c.json({ data: responseData }, 200);
+});
+
 export { anilistRouter };
