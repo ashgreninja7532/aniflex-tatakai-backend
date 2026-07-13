@@ -354,13 +354,21 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
     // Concurrently fetch from all providers
     await Promise.all([
       
-     // ------------------------------------
+   // ------------------------------------
         // 1. HARD SUB 1 (AniLight)
         // ------------------------------------
         (async () => {
             try {
+                // 🛠️ FIX: We must tell the API that we are the AniLight frontend website!
+                const anilightHeaders = {
+                    'User-Agent': USER_AGENT,
+                    'Accept': 'application/json',
+                    'Origin': 'https://anilight.live',
+                    'Referer': 'https://anilight.live/'
+                };
+
                 // Step 1: Check if exists and get slug
-                const existsRes = await fetch(`https://api.anilight.live/api/anime/check-exists?anilistId=${anilistId}`, { headers: { 'User-Agent': USER_AGENT } });
+                const existsRes = await fetch(`https://api.anilight.live/api/anime/check-exists?anilistId=${anilistId}`, { headers: anilightHeaders });
                 if (!existsRes.ok) throw new Error(`Step 1 Failed: HTTP ${existsRes.status}`);
                 const existsData = await existsRes.json();
                 
@@ -368,7 +376,7 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
                     const slug = existsData.slug;
 
                     // Step 2: Get the AniLight ID using the slug
-                    const watchRes = await fetch(`https://api.anilight.live/api/watch/${slug}`, { headers: { 'User-Agent': USER_AGENT } });
+                    const watchRes = await fetch(`https://api.anilight.live/api/watch/${slug}`, { headers: anilightHeaders });
                     if (!watchRes.ok) throw new Error(`Step 2 Failed: HTTP ${watchRes.status}`);
                     const watchData = await watchRes.json();
 
@@ -378,7 +386,7 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
                         // Step 3: Fetch the actual m3u8 sources
                         const sourcesRes = await fetch(
                             `https://api.anilight.live/api/sources?id=${anilightId}&epNum=${episodeNum}&type=sub&providerId=near`, 
-                            { headers: { 'User-Agent': USER_AGENT } }
+                            { headers: anilightHeaders }
                         );
                         if (!sourcesRes.ok) throw new Error(`Step 3 Failed: HTTP ${sourcesRes.status}`);
                         const sourcesData = await sourcesRes.json();
