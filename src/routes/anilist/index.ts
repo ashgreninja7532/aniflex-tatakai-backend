@@ -354,36 +354,46 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
     // Concurrently fetch from all providers
     await Promise.all([
       
-      // ------------------------------------
-        // 1. HARD SUB (JustAnime Miruro)
+     // ------------------------------------
+        // 1. HARD SUB 1 (AniLight)
         // ------------------------------------
         (async () => {
             try {
-                // 🛠️ FIX: Using a Proxy to mask Vercel's Datacenter IP!
-                const targetUrl = encodeURIComponent(`https://core.justanime.to/api/watch/${anilistId}/episode/${episodeNum}/miruro`);
-                const proxyUrl = `https://corsproxy.io/?${targetUrl}`;
+                // Step 1: Check if exists and get slug
+                const existsRes = await fetch(`https://api.anilight.live/api/anime/check-exists?anilistId=${anilistId}`, { headers: { 'User-Agent': USER_AGENT } });
+                if (!existsRes.ok) throw new Error(`Step 1 Failed: HTTP ${existsRes.status}`);
+                const existsData = await existsRes.json();
+                
+                if (existsData.exists && existsData.slug) {
+                    const slug = existsData.slug;
 
-                const res = await fetch(
-                    proxyUrl,
-                    { 
-                        headers: { 
-                            'User-Agent': USER_AGENT,
-                            'Accept': 'application/json',
-                            'Origin': 'https://justanime.to', 
-                            'Referer': 'https://justanime.to/' 
-                        } 
-                    }
-                );
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.sub?.sources?.length > 0) {
-                        responseData.hardsub1 = {
-                            available: true,
-                            qualities: data.sub.sources.map((s: any) => ({ quality: s.quality, url: s.url })),
-                            headers: { 'Origin': 'https://kwik.cx', 'Referer': 'https://kwik.cx/' }
-                        };
-                    } else { responseData.hardsub1.error = "No sources array found"; }
-                } else { responseData.hardsub1.error = `HTTP ${res.status}`; }
+                    // Step 2: Get the AniLight ID using the slug
+                    const watchRes = await fetch(`https://api.anilight.live/api/watch/${slug}`, { headers: { 'User-Agent': USER_AGENT } });
+                    if (!watchRes.ok) throw new Error(`Step 2 Failed: HTTP ${watchRes.status}`);
+                    const watchData = await watchRes.json();
+
+                    if (watchData.id) {
+                        const anilightId = watchData.id;
+
+                        // Step 3: Fetch the actual m3u8 sources
+                        const sourcesRes = await fetch(
+                            `https://api.anilight.live/api/sources?id=${anilightId}&epNum=${episodeNum}&type=sub&providerId=near`, 
+                            { headers: { 'User-Agent': USER_AGENT } }
+                        );
+                        if (!sourcesRes.ok) throw new Error(`Step 3 Failed: HTTP ${sourcesRes.status}`);
+                        const sourcesData = await sourcesRes.json();
+
+                        if (sourcesData.sources?.length > 0) {
+                            responseData.hardsub1 = {
+                                available: true,
+                                qualities: sourcesData.sources.map((s: any) => ({ quality: s.quality || 'Auto', url: s.url })),
+                                headers: {} // No special playback headers needed for AniLight!
+                            };
+                        } else {
+                            responseData.hardsub1.error = "No sources array found";
+                        }
+                    } else { responseData.hardsub1.error = "AniLight ID not found in watch data"; }
+                } else { responseData.hardsub1.error = "Anime does not exist on AniLight"; }
             } catch (e: any) { responseData.hardsub1.error = e.message; }
         })(),
       
