@@ -359,24 +359,18 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
         // ------------------------------------
         (async () => {
             try {
+                // 🛠️ FIX: Using a Proxy to mask Vercel's Datacenter IP!
+                const targetUrl = encodeURIComponent(`https://core.justanime.to/api/watch/${anilistId}/episode/${episodeNum}/miruro`);
+                const proxyUrl = `https://corsproxy.io/?${targetUrl}`;
+
                 const res = await fetch(
-                    `https://core.justanime.to/api/watch/${anilistId}/episode/${episodeNum}/miruro`,
+                    proxyUrl,
                     { 
                         headers: { 
-                            // 🛠️ FIX: Full Browser Disguise to bypass Cloudflare 403
-                            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-                            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
-                            'Accept-Language': 'en-GB,en-US;q=0.9,en;q=0.8',
+                            'User-Agent': USER_AGENT,
+                            'Accept': 'application/json',
                             'Origin': 'https://justanime.to', 
-                            'Referer': 'https://justanime.to/',
-                            'sec-ch-ua': '"Google Chrome";v="149", "Chromium";v="149", "Not)A;Brand";v="24"',
-                            'sec-ch-ua-mobile': '?0',
-                            'sec-ch-ua-platform': '"Linux"',
-                            'sec-fetch-dest': 'document',
-                            'sec-fetch-mode': 'navigate',
-                            'sec-fetch-site': 'none',
-                            'sec-fetch-user': '?1',
-                            'upgrade-insecure-requests': '1'
+                            'Referer': 'https://justanime.to/' 
                         } 
                     }
                 );
@@ -392,7 +386,7 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
                 } else { responseData.hardsub1.error = `HTTP ${res.status}`; }
             } catch (e: any) { responseData.hardsub1.error = e.message; }
         })(),
-
+      
         // ------------------------------------
         // 2. SOFT SUB (Just4Anime Jin)
         // ------------------------------------
