@@ -492,18 +492,4 @@ anilistRouter.get('/episodeSources/:anilistId/:episodeNum', async (c) => {
     return c.json({ data: responseData }, 200);
 });
 
-anilistRouter.get("/test-anilight", async (c) => {
-  const res = await fetch(
-    "https://api.anilight.live/api/anime/check-exists?anilistId=21"
-  );
-
-  const body = await res.text();
-
-  return c.json({
-    status: res.status,
-    headers: Object.fromEntries(res.headers.entries()),
-    body
-  });
-});
-
 export { anilistRouter };
